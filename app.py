@@ -143,6 +143,7 @@ def call_gemini(model, system, user, timeout):
 def call_cloudflare(model, system, user, timeout):
     url = ("https://api.cloudflare.com/client/v4/accounts/%s/ai/run/%s"
            % (CF_ACCOUNT_ID, model))
+    started = time.monotonic()
     r = requests.post(
         url,
         headers={"Authorization": "Bearer " + CF_API_TOKEN},
@@ -153,33 +154,88 @@ def call_cloudflare(model, system, user, timeout):
         },
         timeout=timeout,
     )
-    r.raise_for_status()
-    res = r.json().get("result", {})
+    elapsed = round(time.monotonic() - started, 2)
+    print("Cloudflare HTTP:", r.status_code, "זמן:", elapsed, "שניות",
+          "מודל:", model, flush=True)
+    if not r.ok:
+        # רושמים רק פרטי שגיאה, לעולם לא את המפתח או תוכן המייל.
+        try:
+            payload = r.json()
+            errors = payload.get("errors", [])
+            detail = "; ".join(
+                str(x.get("code", "")) + ": " + str(x.get("message", ""))
+                for x in errors[:3] if isinstance(x, dict)
+            )
+        except Exception:
+            detail = "לא ניתן לפענח את גוף השגיאה"
+        print("Cloudflare API error:", r.status_code, detail[:500], flush=True)
+        r.raise_for_status()
+    try:
+        payload = r.json()
+    except ValueError:
+        print("Cloudflare החזיר תשובה שאינה JSON תקין", flush=True)
+        raise
+    if payload.get("success") is False:
+        errors = payload.get("errors", [])
+        detail = "; ".join(str(x.get("message", "")) for x in errors[:3]
+                           if isinstance(x, dict))
+        print("Cloudflare success=false:", detail[:500], flush=True)
+        raise ValueError("Cloudflare API success=false")
+    res = payload.get("result", {})
     if isinstance(res.get("response"), str):
         text = res["response"]
     else:
-        text = res["choices"][0]["message"].get("content") or ""
+        choices = res.get("choices") or []
+        text = (choices[0].get("message", {}).get("content") or ""
+                if choices else "")
+    if not isinstance(text, str) or not text.strip():
+        print("Cloudflare החזיר תשובה ריקה או בפורמט לא מוכר",
+              "שדות result:", sorted(res.keys()) if isinstance(res, dict) else [],
+              flush=True)
+        raise ValueError("תשובת Cloudflare ריקה או לא מוכרת")
     return re.sub(r"(?s)<think>.*?</think>", "", text)
 
 
 def ai_complete(system, user):
+    print("AI config: Gemini=%s Cloudflare=%s model_cf=%s" % (
+        bool(GEMINI_API_KEY), bool(CF_ACCOUNT_ID and CF_API_TOKEN), MODEL_CF),
+        flush=True)
     attempts = []
     if GEMINI_API_KEY:
         attempts.append(("g", MODEL_PRIMARY, TIMEOUT_PRIMARY))
         attempts.append(("g", MODEL_LITE, TIMEOUT_LITE))
     if CF_ACCOUNT_ID and CF_API_TOKEN:
         attempts.append(("c", MODEL_CF, TIMEOUT_CF))
+    if not attempts:
+        print("AI לא הופעל: חסרים GEMINI_API_KEY וגם/או CF_ACCOUNT_ID + CF_API_TOKEN",
+              flush=True)
+        return None
     for kind, model, timeout in attempts:
+        provider = "Cloudflare" if kind == "c" else "Gemini"
+        started = time.monotonic()
+        print("AI attempt:", provider, "model:", model, flush=True)
         try:
             fn = call_gemini if kind == "g" else call_cloudflare
-            text = fn(model, system, user, timeout).strip()
-            if not text:
+            result = fn(model, system, user, timeout).strip()
+            if not result:
                 raise ValueError("תשובה ריקה")
-            print("AI הצליח:", model, flush=True)
-            return text
-        except Exception as e:
-            print("AI נכשל:", model, type(e).__name__, str(e)[:200],
+            print("AI הצליח:", provider, model, "זמן:",
+                  round(time.monotonic() - started, 2), "שניות", flush=True)
+            return result
+        except requests.exceptions.Timeout:
+            print("AI timeout:", provider, model, "אחרי", timeout,
+                  "שניות", flush=True)
+        except requests.exceptions.HTTPError as e:
+            status = e.response.status_code if e.response is not None else "unknown"
+            print("AI HTTP error:", provider, model, "status:", status,
                   flush=True)
+        except requests.exceptions.RequestException as e:
+            print("AI network error:", provider, model, type(e).__name__,
+                  flush=True)
+        except Exception as e:
+            print("AI error:", provider, model, type(e).__name__,
+                  str(e)[:200], flush=True)
+    print("כל ניסיונות ה-AI נכשלו", flush=True)
     return None
 
 

@@ -66,8 +66,8 @@ def add_fail(phone):
 
 
 def clean(text, limit=600):
-    """משאיר אותיות, ספרות ופיסוק בסיסי, כדי לא לשבור את הפקודה."""
-    text = re.sub(r"[^\w\s.?!]", " ", text or "")
+    """משאיר רק אותיות, ספרות ורווחים. נקודה ופסיק שוברים פקודות בימות."""
+    text = re.sub(r"[^\w\s]|_", " ", text or "")
     text = re.sub(r"\s+", " ", text).strip()
     return text[:limit]
 
@@ -76,17 +76,26 @@ def reply(cmd):
     return Response(cmd, mimetype="text/plain; charset=utf-8")
 
 
-def say(text, limit=600):
-    return "id_list_message=t-" + clean(text, limit)
+def segs(parts, limit=600):
+    """כל חלק הוא קטע הקראה נפרד (t-...), ובין הקטעים יש הפסקה קצרה."""
+    if isinstance(parts, str):
+        parts = [parts]
+    out = [clean(p, limit) for p in parts]
+    return ".".join("t-" + p for p in out if p)
 
 
-def ask(prompt, name, max_digits, min_digits=1, limit=900):
-    return "read=t-%s=%s,no,%d,%d,10,Number,no,no" % (
-        clean(prompt, limit), name, max_digits, min_digits)
+def say(parts, limit=600):
+    return "id_list_message=" + segs(parts, limit)
 
 
-def bye(text, limit=600):
-    return say(text, limit) + "&go_to_folder=hangup"
+def ask(parts, name, max_digits, min_digits=1, limit=900):
+    # הסוג No = בלי הקראה חוזרת ובלי בקשת אישור
+    return "read=%s=%s,no,%d,%d,10,No,no,no" % (
+        segs(parts, limit), name, max_digits, min_digits)
+
+
+def bye(parts, limit=600):
+    return say(parts, limit) + "&go_to_folder=hangup"
 
 
 # ---------------------------------------------------------------
@@ -201,21 +210,22 @@ def yemot():
 
     choice = p.get("mail")
     if choice is None:
-        lines = ["יש %d מיילים חדשים." % len(mails)]
+        lines = ["יש %d מיילים חדשים" % len(mails)]
         for i, m in enumerate(mails, 1):
-            lines.append("מייל %d. מאת %s. נושא %s." % (
+            lines.append("מייל %d מאת %s נושא %s" % (
                 i, clean(m["from"], 40), clean(m["subject"], 60)))
         lines.append("להקראת מייל הקישו את מספרו")
-        return reply(ask(" ".join(lines), "mail", 1))
+        return reply(ask(lines, "mail", 1))
 
     if not choice.isdigit() or not (1 <= int(choice) <= len(mails)):
         return reply(bye("בחירה לא תקינה"))
 
     m = mails[int(choice) - 1]
-    text = "מאת %s. נושא %s. %s" % (
-        clean(m["from"], 40), clean(m["subject"], 80),
-        clean(m["body"], 800))
-    return reply(bye(text, limit=1000))
+    return reply(bye([
+        "מאת " + clean(m["from"], 40),
+        "נושא " + clean(m["subject"], 80),
+        clean(m["body"], 800),
+    ], limit=1000))
 
 
 if __name__ == "__main__":

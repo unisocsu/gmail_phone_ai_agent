@@ -157,7 +157,8 @@ def say(parts, limit=600):
     return "id_list_message=" + segs(parts, limit)
 
 def ask(parts, name, max_digits, min_digits=1, limit=900):
-    return "read=%s=%s,no,%d,%d,10,No,no,no" % (
+    # Yemot read syntax: NAME,yes,MAX,MIN,SECONDS,Number,yes,no,*/
+    return "read=%s=%s,yes,%d,%d,7,Number,yes,no,*/" % (
         segs(parts, limit), name, max_digits, min_digits)
 
 def bye(parts, limit=600):

@@ -115,7 +115,7 @@ def load_accounts():
         return []
 
 def norm_phone(value):
-    digits = re.sub(r"\\D", "", value or "")
+    digits = re.sub(r"\D", "", value or "")
     if digits.startswith("972"):
         digits = "0" + digits[3:]
     return digits
@@ -141,8 +141,9 @@ def add_fail(phone):
     FAILS[phone] = (count + 1, time.time())
 
 def clean(text, limit=600):
-    text = re.sub(r"[^\\w\\s]|_", " ", text or "")
-    return re.sub(r"\\s+", " ", text).strip()[:limit]
+    # Keep Hebrew/Unicode letters and digits; remove punctuation and collapse whitespace.
+    text = re.sub(r"[^\w\s]|_", " ", str(text or ""))
+    return re.sub(r"\s+", " ", text).strip()[:limit]
 
 def reply(command):
     app.logger.info("Yemot response bytes=%d", len(command.encode("utf-8")))

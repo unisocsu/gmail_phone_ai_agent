@@ -286,14 +286,21 @@ def yemot():
     phone = norm_phone(p.get("ApiPhone", ""))
     app.logger.info("Yemot call from ***%s; params=%s", phone[-3:], sorted(p.keys()))
 
-    account = find_account(phone)
-    if not account or is_locked(phone):
-        return reply(bye("מספר הטלפון אינו מורשה"))
+    # זמנית: כל מספר טלפון מורשה. כל המתקשרים משתמשים בחשבון
+    # Google הראשון שמוגדר ב-ACCOUNTS ובסיסמה המשותפת שלו.
+    accounts = load_accounts()
+    account = accounts[0] if accounts else None
+    if not account:
+        app.logger.error("No Google account configured in ACCOUNTS")
+        return reply(bye("עדיין לא הוגדר חשבון גוגל במערכת"))
+
+    if is_locked(phone):
+        return reply(bye("נחסמת זמנית עקב ניסיונות קוד שגויים"))
 
     pin = p.get("pin")
     if pin is None:
         return reply(ask("אנא הקישו את קוד הגישה", "pin", 8, 4))
-    if pin != str(account.get("pin")):
+    if pin != str(account.get("pin", "")):
         add_fail(phone)
         return reply(bye("הקוד שגוי"))
     FAILS.pop(phone, None)

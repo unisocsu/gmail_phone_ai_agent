@@ -145,6 +145,7 @@ def clean(text, limit=600):
     return re.sub(r"\\s+", " ", text).strip()[:limit]
 
 def reply(command):
+    app.logger.info("Yemot response bytes=%d", len(command.encode("utf-8")))
     return Response(command, mimetype="text/plain; charset=utf-8")
 
 def segs(parts, limit=600):
@@ -290,6 +291,8 @@ def yemot():
     # Google הראשון שמוגדר ב-ACCOUNTS ובסיסמה המשותפת שלו.
     accounts = load_accounts()
     account = accounts[0] if accounts else None
+    app.logger.info("Yemot state: accounts=%d pin_received=%s menu_received=%s",
+                    len(accounts), p.get("pin") is not None, p.get("menu") is not None)
     if not account:
         app.logger.error("No Google account configured in ACCOUNTS")
         return reply(bye("עדיין לא הוגדר חשבון גוגל במערכת"))

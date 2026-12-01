@@ -15,7 +15,9 @@ from flask import Flask, request, Response, redirect, session, jsonify
 from google_auth_oauthlib.flow import Flow
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("FLASK_SECRET_KEY", "temporary-dev-secret-change-me")
+app.secret_key = os.environ.get("FLASK_SECRET_KEY")
+if not app.secret_key:
+    raise RuntimeError("חסר משתנה הסביבה FLASK_SECRET_KEY")
 
 # ---------------- Google OAuth ----------------
 GOOGLE_SCOPES = [
